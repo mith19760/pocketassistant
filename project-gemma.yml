@@ -1,0 +1,31 @@
+# XcodeGen spec — STAGE 2 (adds the offline Gemma AI via MLX Swift).
+# It reuses everything in project.yml and only adds the Swift packages.
+# GemmaEngine.swift switches itself on automatically when MLXLLM is available.
+
+include:
+  - project.yml
+
+packages:
+  mlx-swift-lm:
+    url: https://github.com/ml-explore/mlx-swift-lm
+    minorVersion: 3.33.0
+  swift-huggingface:
+    url: https://github.com/huggingface/swift-huggingface
+    from: 0.9.0
+  swift-transformers:
+    url: https://github.com/huggingface/swift-transformers
+    from: 1.3.0
+
+targets:
+  PocketAssistant:
+    dependencies:
+      - package: mlx-swift-lm
+        product: MLXLLM
+      - package: mlx-swift-lm
+        product: MLXLMCommon
+      - package: mlx-swift-lm
+        product: MLXHuggingFace
+      - package: swift-huggingface
+        product: HuggingFace
+      - package: swift-transformers
+        product: Tokenizers
