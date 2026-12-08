@@ -123,6 +123,7 @@ Do this **after Stage 1 built successfully and works on your phone.**
 
 1. On GitHub, open `.github/workflows/build.yml` and click the ✏️ pencil icon.
 2. Change `ENABLE_GEMMA: "false"` to **`ENABLE_GEMMA: "true"`**. Click **Commit changes**.
+   - If it already says `"true"` (newer copies of this project do), skip this step.
 3. A new build starts. **The first Stage 2 build takes about 25–45 minutes** because it compiles Apple's MLX machine-learning library. Later builds are faster thanks to caching.
    - You can also start a one-off Stage 2 build from **Actions › Run workflow › gemma: yes** without editing the file.
 4. Download the new `.ipa` and install it with Sideloadly exactly as before. Your notes are kept.
@@ -218,6 +219,12 @@ Free Apple ID rules: at most **3 sideloaded apps** at once, and **10 new app IDs
 - **Low Power Mode** can make iOS stricter. Turn it off if listening stops.
 - After a phone call or Siri, it resumes within a few seconds. If not, open the app once and it restarts.
 - Bluetooth earphones: if the mic switches to the phone, unplug or reconnect the earphones and it follows the new route.
+
+**Notes have wrong, missing or repeated words**
+- Settings › Voice › make sure **Most accurate speech recognition** is **on**. When you're online, Apple's servers turn your voice into text, which is much more accurate than the phone's own recogniser.
+- Check that **Language** matches how you speak. *English (India)* is usually best for Indian-accented English.
+- Speak at a normal pace. Earphones with a good microphone, like AirPods, help a lot in noisy places.
+- To finish, say "end" as the last word and then **pause**, or tap **End**. Both keep everything you said.
 
 **It cuts me off or waits too long**
 - Settings › *Pause before answering*. Raise it (for example 1.5 s) if it cuts you off, or lower it for faster answers.
