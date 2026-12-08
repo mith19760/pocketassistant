@@ -1,0 +1,123 @@
+name: Build Pocket Assistant (unsigned IPA)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      gemma:
+        description: "Include the offline Gemma AI? (auto = use ENABLE_GEMMA below)"
+        type: choice
+        options: [auto, "yes", "no"]
+        default: auto
+
+env:
+  # ---------------------------------------------------------------
+  # STAGE SWITCH
+  #   "false" = Stage 1: Claude only (fast, small build)
+  #   "true"  = Stage 2: adds the offline Gemma AI (MLX Swift)
+  # Change it to "true" only after a Stage 1 build has passed.
+  # ---------------------------------------------------------------
+  ENABLE_GEMMA: "false"
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Pick Xcode 26 (needed by MLX Swift)
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Decide which stage to build
+        run: |
+          CHOICE="${{ github.event.inputs.gemma }}"
+          if [ "$CHOICE" = "yes" ]; then G=true
+          elif [ "$CHOICE" = "no" ]; then G=false
+          else G="$ENABLE_GEMMA"; fi
+          if [ "$G" = "true" ]; then
+            echo "SPEC=project-gemma.yml" >> "$GITHUB_ENV"
+            echo "WITH_GEMMA=true" >> "$GITHUB_ENV"
+            echo "Building STAGE 2 (with offline Gemma)"
+          else
+            echo "SPEC=project.yml" >> "$GITHUB_ENV"
+            echo "WITH_GEMMA=false" >> "$GITHUB_ENV"
+            echo "Building STAGE 1 (Claude only)"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate --spec "$SPEC"
+
+      - name: Restore Swift package cache
+        if: env.WITH_GEMMA == 'true'
+        uses: actions/cache@v4
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project-gemma.yml') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Download the Metal toolchain (Xcode 26 ships it separately; MLX needs it)
+        if: env.WITH_GEMMA == 'true'
+        run: xcodebuild -downloadComponent MetalToolchain || echo "Metal toolchain already present or not needed"
+
+      - name: Resolve Swift packages
+        if: env.WITH_GEMMA == 'true'
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project PocketAssistant.xcodeproj \
+            -scheme PocketAssistant \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -skipPackagePluginValidation -skipMacroValidation
+
+      - name: Build (Release, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project PocketAssistant.xcodeproj \
+            -scheme PocketAssistant \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)|\*\* " || true
+          if grep -q "BUILD FAILED" build.log || ! grep -q "BUILD SUCCEEDED" build.log; then
+            echo "::error::Build failed. Errors:"
+            grep -E "error:" build.log | head -50
+            exit 1
+          fi
+
+      - name: Package PocketAssistant.ipa
+        run: |
+          APP="build/Build/Products/Release-iphoneos/PocketAssistant.app"
+          test -d "$APP" || { echo "::error::App not found at $APP"; exit 1; }
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry PocketAssistant.ipa Payload
+          ls -lh PocketAssistant.ipa
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketAssistant-ipa
+          path: PocketAssistant.ipa
+          retention-days: 14
+
+      - name: Upload the build log (only if something failed)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
